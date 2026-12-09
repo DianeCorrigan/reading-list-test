@@ -85,14 +85,26 @@
     background: var(--white); color: var(--black); border: 2px solid var(--black); border-radius: 4px;
   }
   button.clear:hover { background: var(--black); color: var(--white); }
-  .filter-toggle { display: none; }
+  .filter-toggle, .show-results { display: none; }
+  .show-results {
+    width: 100%; font: inherit; font-weight: 700; padding: 10px; cursor: pointer; margin-top: 10px;
+    background: var(--black); color: var(--white); border: 2px solid var(--black); border-radius: 4px;
+  }
   @media (max-width: 820px) {
     .filter-toggle {
       display: block; width: 100%; font: inherit; font-weight: 700; padding: 12px; cursor: pointer;
       background: var(--black); color: var(--white); border: 0; border-radius: 4px; margin-bottom: 0;
     }
     .filters[data-collapsed="true"] .filter-body { display: none; }
-    .filters { padding: 12px; }
+    /* Keep the filter button fixed at the top while the list scrolls */
+    .filters {
+      padding: 10px 12px; position: sticky; top: 0; z-index: 20;
+      border-bottom: 2px solid var(--black);
+      max-height: 100vh; overflow-y: auto; overscroll-behavior: contain;
+    }
+    .show-results { display: block; }
+    .filters .filter-toggle { position: sticky; top: 0; z-index: 2; box-shadow: 0 -16px 0 var(--tint), 0 6px 0 var(--tint); }
+    #results { scroll-margin-top: 80px; }
     .filters h2 { display: none; }
     .filter-body { margin-top: 14px; }
   }
@@ -219,6 +231,7 @@
       </div>
 
       <button type="button" class="clear" id="clearAll">Clear all filters</button>
+      <button type="button" class="show-results" id="showResults">Show results</button>
     </div>
   </aside>
 
@@ -603,8 +616,28 @@
   }
 
   var timer;
+  function activeCount() {
+    return state.themes.length + (state.q ? 1 : 0) + (state.reviewed ? 1 : 0) + (state.type ? 1 : 0) + (state.source ? 1 : 0);
+  }
+  function setToggleText() {
+    var open = el.filters.getAttribute("data-collapsed") === "false";
+    var n = activeCount();
+    el.toggle.textContent = (open ? "Hide filters" : "Show filters") + (n ? " (" + n + " on)" : "");
+  }
+  function setFiltersOpen(open) {
+    el.filters.setAttribute("data-collapsed", open ? "false" : "true");
+    el.toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    el.filters.scrollTop = 0;
+    setToggleText();
+    postHeight();
+  }
+
   function update() {
-    render(filtered());
+    var list = filtered();
+    render(list);
+    setToggleText();
+    var sr = document.getElementById("showResults");
+    if (sr) sr.textContent = "Show " + list.length + (list.length === 1 ? " result" : " results");
     renderActive();
     writeUrl();
     postHeight();
@@ -627,11 +660,12 @@
     el.q.focus();
   });
   el.toggle.addEventListener("click", function () {
-    var open = el.filters.getAttribute("data-collapsed") === "true";
-    el.filters.setAttribute("data-collapsed", open ? "false" : "true");
-    el.toggle.setAttribute("aria-expanded", open ? "true" : "false");
-    el.toggle.textContent = open ? "Hide filters" : "Show filters";
-    postHeight();
+    setFiltersOpen(el.filters.getAttribute("data-collapsed") === "true");
+  });
+  document.getElementById("showResults").addEventListener("click", function () {
+    setFiltersOpen(false);
+    document.getElementById("results").scrollIntoView({ block: "start" });
+    el.toggle.focus({ preventScroll: true });
   });
   window.addEventListener("resize", postHeight);
 
