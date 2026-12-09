@@ -48,7 +48,7 @@
 
   .layout {
     max-width: 1200px; margin: 0 auto; padding: 20px 24px 32px;
-    display: grid; grid-template-columns: 280px 1fr; gap: 28px; align-items: start;
+    display: grid; grid-template-columns: 300px 1fr; gap: 24px; align-items: start;
   }
   @media (max-width: 820px) {
     .layout { grid-template-columns: 1fr; }
@@ -61,14 +61,29 @@
     padding: 16px;
   }
   @media (min-width: 821px) {
-    .filters { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+    .filters { position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--black) transparent; }
+    .filters h2 { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
   }
   .filters h2 { font-size: 1.1rem; margin: 0 0 12px; }
-  .field { margin-bottom: 18px; }
+  .field { margin-bottom: 14px; }
   .field > label, fieldset legend {
     display: block; font-weight: 700; margin-bottom: 6px; font-size: 0.95rem; padding: 0;
   }
-  fieldset { border: 0; margin: 0 0 18px; padding: 0; min-width: 0; }
+  fieldset { border: 0; margin: 0 0 14px; padding: 0; min-width: 0; }
+  /* Themes shown as compact tick chips (real checkboxes underneath) */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { position: relative; cursor: pointer; }
+  .chip input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+  .chip span.pill {
+    display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
+    border: 2px solid var(--black); border-radius: 999px; background: var(--white);
+    font-size: 0.82rem; line-height: 1.35;
+  }
+  .chip .n { font-size: 0.72rem; }
+  .chip:hover span.pill { background: var(--tint); }
+  .chip input:checked + span.pill { background: var(--gold); font-weight: 700; }
+  .chip input:checked + span.pill::before { content: "\2713"; }
+  .chip input:focus-visible + span.pill { outline: 3px solid var(--black); outline-offset: 2px; box-shadow: 0 0 0 6px var(--gold); }
   input[type="search"], select {
     width: 100%; font: inherit; padding: 9px 10px;
     border: 2px solid var(--black); border-radius: 4px; background: var(--white); color: var(--black);
@@ -78,7 +93,7 @@
   .check .n { margin-left: auto; font-size: 0.85rem; padding-left: 6px; }
   .hint { font-size: 0.85rem; margin: -2px 0 6px; }
   .reviewed-toggle {
-    background: var(--gold); padding: 10px; border-radius: 4px; font-weight: 700;
+    background: var(--gold); padding: 6px 10px; border-radius: 4px; font-weight: 700;
   }
   button.clear {
     width: 100%; font: inherit; font-weight: 700; padding: 10px; cursor: pointer;
@@ -116,6 +131,9 @@
   }
   .count { font-weight: 700; margin: 0; }
   .sort { display: flex; align-items: center; gap: 8px; }
+  .results-bar .count { margin-right: auto; }
+  .active-filters .clear-all button { background: var(--black); color: var(--white); }
+  .active-filters .clear-all button:hover { background: var(--gold); color: var(--black); }
   .sort label { font-weight: 700; font-size: 0.95rem; }
   .sort select { width: auto; }
 
@@ -210,14 +228,13 @@
       <div class="field reviewed-toggle">
         <label class="check" for="reviewedOnly">
           <input type="checkbox" id="reviewedOnly">
-          <span>Show staff-reviewed titles only</span>
+          <span>Staff-reviewed titles only</span>
         </label>
       </div>
 
       <fieldset id="themeSet">
-        <legend>Theme</legend>
-        <p class="hint">Shows titles that match any theme you tick.</p>
-        <div id="themeList"></div>
+        <legend>Theme <span style="font-weight:400">(choose any)</span></legend>
+        <div id="themeList" class="chips"></div>
       </fieldset>
 
       <div class="field" id="typeField">
@@ -225,12 +242,6 @@
         <select id="type"><option value="">All types</option></select>
       </div>
 
-      <div class="field">
-        <label for="source">List</label>
-        <select id="source"><option value="">Both lists</option></select>
-      </div>
-
-      <button type="button" class="clear" id="clearAll">Clear all filters</button>
       <button type="button" class="show-results" id="showResults">Show results</button>
     </div>
   </aside>
@@ -238,6 +249,10 @@
   <section id="results" tabindex="-1" aria-labelledby="countText">
     <div class="results-bar">
       <p class="count" id="countText" aria-live="polite">Loading the reading list…</p>
+      <div class="sort">
+        <label for="source">List</label>
+        <select id="source"><option value="">Both lists</option></select>
+      </div>
       <div class="sort">
         <label for="sort">Sort by</label>
         <select id="sort">
@@ -273,7 +288,6 @@
     cards: document.getElementById("cards"),
     count: document.getElementById("countText"),
     active: document.getElementById("activeFilters"),
-    clear: document.getElementById("clearAll"),
     filters: document.getElementById("filters"),
     toggle: document.getElementById("filterToggle")
   };
@@ -351,7 +365,7 @@
     el.themeList.innerHTML = "";
     allThemes.forEach(function (t, i) {
       var id = "theme-" + i;
-      var lab = make("label", "check");
+      var lab = make("label", "chip");
       lab.setAttribute("for", id);
       var cb = document.createElement("input");
       cb.type = "checkbox"; cb.id = id; cb.value = t;
@@ -361,10 +375,12 @@
       });
       var n = books.filter(function (b) { return b.themes.indexOf(t) > -1; }).length;
       lab.appendChild(cb);
-      lab.appendChild(make("span", null, t));
+      var pill = make("span", "pill");
+      pill.appendChild(make("span", null, t));
       var num = make("span", "n", String(n));
-      num.setAttribute("aria-label", n + " titles");
-      lab.appendChild(num);
+      num.setAttribute("aria-label", "(" + n + " titles)");
+      pill.appendChild(num);
+      lab.appendChild(pill);
       el.themeList.appendChild(lab);
     });
 
@@ -573,6 +589,14 @@
     });
     if (state.type) chip(state.type, function () { el.type.value = ""; state.type = ""; update(); });
     if (state.source) chip(state.source, function () { el.source.value = ""; state.source = ""; update(); });
+    if (el.active.children.length > 1) {
+      var li = make("li", "clear-all");
+      var c = make("button", null, "Clear all filters");
+      c.type = "button";
+      c.addEventListener("click", clearAll);
+      li.appendChild(c);
+      el.active.appendChild(li);
+    }
     el.active.hidden = !el.active.children.length;
   }
 
@@ -652,13 +676,13 @@
   el.type.addEventListener("change", function () { state.type = el.type.value; update(); });
   el.source.addEventListener("change", function () { state.source = el.source.value; update(); });
   el.sort.addEventListener("change", function () { state.sort = el.sort.value; update(); });
-  el.clear.addEventListener("click", function () {
+  function clearAll() {
     el.q.value = ""; el.reviewedOnly.checked = false; el.type.value = ""; el.source.value = "";
     Array.prototype.forEach.call(el.themeList.querySelectorAll("input"), function (cb) { cb.checked = false; });
     state = { q: "", themes: [], type: "", source: "", reviewed: false, sort: state.sort, review: state.review };
     update();
     el.q.focus();
-  });
+  }
   el.toggle.addEventListener("click", function () {
     setFiltersOpen(el.filters.getAttribute("data-collapsed") === "true");
   });
