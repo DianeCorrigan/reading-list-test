@@ -114,7 +114,23 @@
   }
   .active-filters button:hover { background: var(--black); color: var(--white); }
 
-  ul.cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  ul.cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; grid-auto-flow: row dense; }
+  .card.wide { grid-column: 1 / -1; }
+  .review-btn, .review-close {
+    font: inherit; font-weight: 700; font-size: 0.92rem; cursor: pointer; text-align: left;
+    padding: 8px 12px; border-radius: 4px; border: 2px solid var(--black);
+    background: var(--gold); color: var(--black); align-self: flex-start;
+  }
+  .review-btn:hover, .review-close:hover { background: var(--black); color: var(--white); }
+  .review { margin-top: 12px; padding-top: 14px; border-top: 3px solid var(--gold); max-width: 75ch; }
+  .review-head h4 { margin: 0; font-size: 1.05rem; }
+  .review-date { margin: 2px 0 0; font-size: 0.85rem; }
+  .review-body { font-size: 1rem; line-height: 1.65; }
+  .review-body h5 { font-size: 1rem; margin: 18px 0 4px; }
+  .review-body p { margin: 10px 0; }
+  .review-body ul { margin: 10px 0; padding-left: 22px; }
+  .review-body blockquote { margin: 14px 0; padding: 4px 14px; border-left: 4px solid var(--gold); background: var(--tint); }
+  .review-close { margin-top: 10px; background: var(--white); }
   .card {
     border: 1px solid var(--line); border-left: 6px solid var(--black);
     padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; background: var(--white);
@@ -242,7 +258,8 @@
 
   var DATA_FILE = "books.csv";
   var books = [];
-  var state = { q: "", themes: [], type: "", source: "", reviewed: false, sort: "title" };
+  var state = { q: "", themes: [], type: "", source: "", reviewed: false, sort: "title", review: "" };
+  var scrollToReview = false;
 
   var el = {
     q: document.getElementById("q"),
@@ -293,7 +310,8 @@
     function col(name) { return head.indexOf(name); }
     var ix = {
       title: col("title"), author: col("author"), type: col("type"), themes: col("themes"),
-      source: col("source"), desc: col("description"), review: col("review link"),
+      source: col("source"), desc: col("description"),
+      review: col("review") > -1 ? col("review") : col("review link"), reviewDate: col("review date"),
       reviewer: col("reviewed by"), link: col("buy or view link")
     };
     function get(r, k) { return ix[k] > -1 && r[ix[k]] ? r[ix[k]].trim() : ""; }
@@ -304,7 +322,12 @@
         themes: themes, source: get(r, "source"), desc: get(r, "desc"),
         review: get(r, "review"), reviewer: get(r, "reviewer"), link: get(r, "link")
       };
+      b.reviewDate = get(r, "reviewDate");
       b.reviewed = !!b.review;
+      // A review is either a file in this repository (reviews/fish.md) or a link to a page elsewhere
+      b.reviewFile = b.reviewed && !/^https?:\/\//i.test(b.review) && /^[\w\-\/]+\.(md|txt)$/i.test(b.review);
+      if (b.reviewed && !b.reviewFile && !/^https?:\/\//i.test(b.review)) b.reviewed = false;
+      b.slug = b.reviewFile ? b.review.replace(/^.*\//, "").replace(/\.(md|txt)$/i, "") : "";
       b.search = [b.title, b.author, b.desc, b.reviewer, themes.join(" "), b.type].join(" ").toLowerCase();
       return b;
     });
@@ -410,7 +433,23 @@
 
       var links = make("div", "links");
       var rev = safeUrl(b.review);
-      if (rev) {
+      if (b.reviewFile) {
+        var panelId = "review-" + b.slug;
+        var btn = make("button", "review-btn", "Read the review" + (b.reviewer ? " by " + b.reviewer : ""));
+        btn.type = "button";
+        btn.setAttribute("aria-expanded", "false");
+        btn.setAttribute("aria-controls", panelId);
+        btn.appendChild(make("span", "visually-hidden", " of " + b.title));
+        var panel = make("div", "review");
+        panel.id = panelId;
+        panel.hidden = true;
+        btn.addEventListener("click", function () { toggleReview(b, li, btn, panel); });
+        links.appendChild(btn);
+        li.appendChild(panel);
+        if (state.review === b.slug) {
+          (function (bk, card, bt, pn) { setTimeout(function () { toggleReview(bk, card, bt, pn, scrollToReview); scrollToReview = false; }, 0); })(b, li, btn, panel);
+        }
+      } else if (rev) {
         var a = make("a", null, "Read the review" + (b.reviewer ? " by " + b.reviewer : ""));
         a.href = rev; a.target = "_top";
         var sr = make("span", "visually-hidden", " of " + b.title);
@@ -425,7 +464,7 @@
         links.appendChild(x);
       }
       if (b.source) links.appendChild(make("p", "source", b.source));
-      li.appendChild(links);
+      li.insertBefore(links, li.querySelector(".review"));
       frag.appendChild(li);
     });
     el.cards.appendChild(frag);
@@ -434,6 +473,80 @@
     el.count.textContent = list.length === total
       ? "Showing all " + total + " titles"
       : "Showing " + list.length + " of " + total + " titles";
+  }
+
+  /* ---------- Full reviews stored as text files in the reviews folder ---------- */
+  var reviewCache = {};
+
+  function inline(s) {
+    // s is already HTML-escaped
+    return s
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<em>$2</em>")
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1<span class="visually-hidden"> (opens in a new tab)</span></a>');
+  }
+  function escapeHtml(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  // A small, safe subset of Markdown: ## headings, **bold**, *italic*, [links](https://...), - bullet lists, > quotes
+  function markdown(text) {
+    var blocks = text.replace(/\r/g, "").split(/\n\s*\n/);
+    return blocks.map(function (block) {
+      var lines = block.split("\n").filter(function (l) { return l.trim(); });
+      if (!lines.length) return "";
+      var first = lines[0].trim();
+      var h = first.match(/^#{1,4}\s+(.*)$/);
+      if (h && lines.length === 1) return "<h5>" + inline(escapeHtml(h[1])) + "</h5>";
+      if (lines.every(function (l) { return /^\s*[-*]\s+/.test(l); })) {
+        return "<ul>" + lines.map(function (l) { return "<li>" + inline(escapeHtml(l.replace(/^\s*[-*]\s+/, ""))) + "</li>"; }).join("") + "</ul>";
+      }
+      if (lines.every(function (l) { return /^\s*>/.test(l); })) {
+        return "<blockquote><p>" + inline(escapeHtml(lines.map(function (l) { return l.replace(/^\s*>\s?/, ""); }).join(" "))) + "</p></blockquote>";
+      }
+      return "<p>" + inline(escapeHtml(lines.join(" "))) + "</p>";
+    }).join("");
+  }
+
+  function toggleReview(b, card, btn, panel, fromLink) {
+    var open = btn.getAttribute("aria-expanded") === "true";
+    var label = b.reviewer ? " by " + b.reviewer : "";
+    if (open) {
+      panel.hidden = true;
+      card.classList.remove("wide");
+      btn.setAttribute("aria-expanded", "false");
+      btn.firstChild.textContent = "Read the review" + label;
+      if (state.review === b.slug) { state.review = ""; writeUrl(); }
+      postHeight();
+      return;
+    }
+    card.classList.add("wide");
+    panel.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    btn.firstChild.textContent = "Close the review";
+    state.review = b.slug; writeUrl();
+
+    function show(text) {
+      panel.innerHTML = "";
+      var head = make("div", "review-head");
+      head.appendChild(make("h4", null, "Review" + label));
+      if (b.reviewDate) head.appendChild(make("p", "review-date", b.reviewDate));
+      panel.appendChild(head);
+      var body = make("div", "review-body");
+      body.innerHTML = markdown(text);
+      panel.appendChild(body);
+      var close = make("button", "review-close", "Close the review");
+      close.type = "button";
+      close.addEventListener("click", function () { toggleReview(b, card, btn, panel); btn.focus(); });
+      panel.appendChild(close);
+      postHeight();
+      if (fromLink) card.scrollIntoView({ block: "start" });
+    }
+    if (reviewCache[b.review]) { show(reviewCache[b.review]); return; }
+    panel.innerHTML = "<p>Loading the review…</p>";
+    fetch(b.review, { cache: "no-cache" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (t) { reviewCache[b.review] = t; show(t); })
+      .catch(function () { panel.innerHTML = ""; panel.appendChild(make("p", null, "Sorry, this review could not be loaded.")); });
   }
 
   function renderActive() {
@@ -471,6 +584,7 @@
     if (state.source) p.set("list", state.source);
     if (state.reviewed) p.set("reviewed", "1");
     if (state.sort !== "title") p.set("sort", state.sort);
+    if (state.review) p.set("review", state.review);
     var qs = p.toString();
     try { history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "")); } catch (e) {}
   }
@@ -482,6 +596,8 @@
     state.source = p.get("list") || "";
     state.reviewed = p.get("reviewed") === "1";
     state.sort = p.get("sort") || "title";
+    state.review = p.get("review") || "";
+    scrollToReview = !!state.review;
     el.q.value = state.q;
     el.reviewedOnly.checked = state.reviewed;
     el.type.value = state.type;
@@ -518,7 +634,7 @@
   el.clear.addEventListener("click", function () {
     el.q.value = ""; el.reviewedOnly.checked = false; el.type.value = ""; el.source.value = "";
     Array.prototype.forEach.call(el.themeList.querySelectorAll("input"), function (cb) { cb.checked = false; });
-    state = { q: "", themes: [], type: "", source: "", reviewed: false, sort: state.sort };
+    state = { q: "", themes: [], type: "", source: "", reviewed: false, sort: state.sort, review: state.review };
     update();
     el.q.focus();
   });
@@ -543,7 +659,9 @@
     .catch(function () {
       el.count.textContent = "";
       var li = make("li", "error");
-      li.appendChild(make("p", null, "Sorry, the reading list could not be loaded. Please try again later."));
+      li.appendChild(make("p", null, location.protocol === "file:"
+        ? "Preview note: browsers block this page from reading books.csv when it is opened straight from your computer. Upload the files to GitHub Pages (or run a local web server) to see the list."
+        : "Sorry, the reading list could not be loaded. Please try again later."));
       el.cards.appendChild(li);
     });
 })();

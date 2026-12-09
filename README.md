@@ -63,6 +63,18 @@ Open `books.csv` in Excel, make changes, then **Save As > CSV UTF-8**. Upload it
 | Themes | Separate themes with a semicolon, for example `SEND; Wellbeing`. A new theme appears as a filter automatically. Check spelling, because `Wellbeing` and `Well-being` would show as two separate themes. |
 | Source | `Staff recommendation` or `Wider leadership reading` |
 | Description | Optional blurb, shown when someone opens "About this book" on the card. Leave a blank line between paragraphs. Write it in your own words, or use the staff member's own words; do not copy the publisher's blurb or Amazon text, as these are copyrighted. If this is blank, the button does not appear. |
-| Review link | Full link to the review on the trust website. Adding a link marks the title as a staff review. |
-| Reviewed by | Name shown on the review link |
+| Review | Either the name of a review file in the `reviews` folder (for example `reviews/fish.md`), which opens the review on the page itself, or a full web link to a review hosted elsewhere. Filling this in marks the title as a staff review. |
+| Reviewed by | Name shown on the review button |
+| Review date | Date of the review, written as dd-MM-yyyy |
 | Buy or view link | Optional link for podcasts, websites or articles |
+
+## Adding a full review
+
+Reviews are kept as simple text files in the `reviews` folder, one file per book. When someone clicks **Read the review**, the card widens and the review opens in place on the page, so it works inside the iframe.
+
+1. Copy `reviews/TEMPLATE.md` and name the copy after the book: lower case, with hyphens instead of spaces, for example `the-lone-sendco.md`. Only use letters, numbers and hyphens in the name.
+2. Paste the review text in, leaving a blank line between paragraphs. The template shows how to add subheadings, bold, bullet points, quotations and links.
+3. Upload it to the `reviews` folder on GitHub (open the folder, then **Add file > Upload files**).
+4. In `books.csv`, put `reviews/the-lone-sendco.md` in the **Review** column for that book and fill in **Reviewed by** and **Review date**.
+
+Each review has its own link that opens the page with that review showing, for example `?review=the-lone-sendco`. This is useful for newsletters and social posts.
