@@ -59,6 +59,7 @@ Open `books.csv` in Excel, make changes, then **Save As > CSV UTF-8**. Upload it
 |---|---|
 | Title | Required |
 | Author | Leave blank if unknown |
+| ISBN | Optional. The book's ISBN (10 or 13 digits; hyphens are fine). The page uses it to show the cover from Open Library. Format this column as **Text** in Excel before typing, or Excel turns long numbers into 9.78E+12 and the cover will not load. |
 | Type | Book, Podcast, Article, Website, Video and so on. The type filter appears automatically once there is more than one type. |
 | Themes | Separate themes with a semicolon, for example `SEND; Wellbeing`. A new theme appears as a filter automatically. Check spelling, because `Wellbeing` and `Well-being` would show as two separate themes. |
 | Source | `Staff recommendation` or `Wider leadership reading` |
@@ -67,6 +68,9 @@ Open `books.csv` in Excel, make changes, then **Save As > CSV UTF-8**. Upload it
 | Reviewed by | Name shown on the review button |
 | Review date | Date of the review, written as dd-MM-yyyy |
 | Buy or view link | Optional link for podcasts, websites or articles |
+| Cover image | Optional. For books with no cover on Open Library: upload a JPG or PNG to a `covers` folder and put its name here, for example `covers/the-lone-sendco.jpg`. This takes priority over the ISBN. |
+
+Covers only appear once at least one book has an ISBN or cover image. Books with neither show a black tile with the first letter of the title.
 
 ## Adding a full review
 
